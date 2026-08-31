@@ -1,2 +1,0 @@
-# Vercel 서버리스용 — PyTorch/sentence-transformers 없이 경량화
-# BM25 검색 + Groq API 직접 호출
