@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>세이프텍 온보딩 챗봇</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Pretendard', -apple-system, sans-serif; background: #f5f5f5; height: 100vh; display: flex; flex-direction: column; }
+
+  .header {
+    background: #1a1a2e; color: white; padding: 16px 24px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .header .icon { font-size: 28px; }
+  .header h1 { font-size: 18px; font-weight: 600; }
+  .header .badge {
+    background: #e94560; padding: 2px 8px; border-radius: 4px;
+    font-size: 11px; font-weight: 500; margin-left: 8px;
+  }
+  .header .sub { font-size: 12px; color: #aaa; margin-top: 2px; }
+
+  .chat-area {
+    flex: 1; overflow-y: auto; padding: 20px; display: flex;
+    flex-direction: column; gap: 16px;
+  }
+
+  .msg { max-width: 80%; padding: 14px 18px; border-radius: 16px; line-height: 1.6; font-size: 14px; }
+  .msg.user {
+    align-self: flex-end; background: #1a1a2e; color: white;
+    border-bottom-right-radius: 4px;
+  }
+  .msg.bot {
+    align-self: flex-start; background: white; color: #333;
+    border-bottom-left-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  }
+
+  .msg .sources {
+    margin-top: 10px; padding-top: 10px; border-top: 1px solid #eee;
+    font-size: 12px; color: #666;
+  }
+  .msg .sources .src-item { margin-top: 4px; }
+  .msg .confidence {
+    display: inline-block; margin-top: 8px; padding: 2px 8px;
+    border-radius: 10px; font-size: 11px; font-weight: 500;
+  }
+  .conf-high { background: #d4edda; color: #155724; }
+  .conf-medium { background: #fff3cd; color: #856404; }
+  .conf-low { background: #f8d7da; color: #721c24; }
+
+  .msg.loading { color: #999; font-style: italic; }
+
+  .examples {
+    padding: 12px 20px; display: flex; gap: 8px; flex-wrap: wrap;
+    border-top: 1px solid #eee; background: white;
+  }
+  .examples button {
+    padding: 6px 12px; border: 1px solid #ddd; border-radius: 20px;
+    background: #f8f9fa; font-size: 12px; cursor: pointer;
+    transition: all 0.2s; color: #555;
+  }
+  .examples button:hover { background: #1a1a2e; color: white; border-color: #1a1a2e; }
+
+  .input-area {
+    padding: 16px 20px; background: white; border-top: 1px solid #eee;
+    display: flex; gap: 10px;
+  }
+  .input-area input {
+    flex: 1; padding: 12px 16px; border: 1px solid #ddd;
+    border-radius: 24px; font-size: 14px; outline: none;
+  }
+  .input-area input:focus { border-color: #1a1a2e; }
+  .input-area button {
+    padding: 12px 24px; background: #1a1a2e; color: white;
+    border: none; border-radius: 24px; font-size: 14px;
+    cursor: pointer; font-weight: 500; transition: background 0.2s;
+  }
+  .input-area button:hover { background: #16213e; }
+  .input-area button:disabled { background: #ccc; cursor: not-allowed; }
+
+  .welcome {
+    text-align: center; padding: 40px; color: #888;
+  }
+  .welcome .emoji { font-size: 48px; margin-bottom: 16px; }
+  .welcome h2 { font-size: 20px; color: #333; margin-bottom: 8px; }
+  .welcome p { font-size: 14px; line-height: 1.6; }
+
+  .faithful-pass { color: #28a745; font-size: 11px; margin-top: 4px; }
+  .faithful-fail { color: #dc3545; font-size: 11px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <span class="icon">🏭</span>
+  <div>
+    <h1>(주)세이프텍 신입 사원 온보딩 챗봇 <span class="badge">On-Premise RAG</span></h1>
+    <div class="sub">사내 문서 기반 · 출처 인용 · Faithfulness 검증</div>
+  </div>
+</div>
+
+<div class="chat-area" id="chatArea">
+  <div class="welcome">
+    <div class="emoji">🏭</div>
+    <h2>세이프텍 온보딩 도우미입니다</h2>
+    <p>안전 규정, 설비 조작, 품질 기준, 근무 안내 등<br>사내 문서에 기반하여 답변합니다.</p>
+  </div>
+</div>
+
+<div class="examples">
+  <button onclick="askExample(this)">프레스 보호구는?</button>
+  <button onclick="askExample(this)">CNC E-303 알람 조치</button>
+  <button onclick="askExample(this)">화재 시 대피 절차</button>
+  <button onclick="askExample(this)">불량 발생 시 절차</button>
+  <button onclick="askExample(this)">식당 위치와 시간</button>
+  <button onclick="askExample(this)">교대 근무 시간</button>
+  <button onclick="askExample(this)">응급처치 방법</button>
+  <button onclick="askExample(this)">사출 성형기 온도</button>
+</div>
+
+<div class="input-area">
+  <input type="text" id="userInput" placeholder="질문을 입력하세요..." onkeydown="if(event.key==='Enter')sendMessage()">
+  <button id="sendBtn" onclick="sendMessage()">전송</button>
+</div>
+
+<script>
+const chatArea = document.getElementById('chatArea');
+const userInput = document.getElementById('userInput');
+const sendBtn = document.getElementById('sendBtn');
+let firstMessage = true;
+
+function addMessage(text, sender, extra = '') {
+  if (firstMessage) {
+    const welcome = chatArea.querySelector('.welcome');
+    if (welcome) welcome.remove();
+    firstMessage = false;
+  }
+  const div = document.createElement('div');
+  div.className = `msg ${sender}`;
+  div.innerHTML = text + extra;
+  chatArea.appendChild(div);
+  chatArea.scrollTop = chatArea.scrollHeight;
+  return div;
+}
+
+function askExample(btn) {
+  userInput.value = btn.textContent;
+  sendMessage();
+}
+
+async function sendMessage() {
+  const question = userInput.value.trim();
+  if (!question) return;
+
+  addMessage(question, 'user');
+  userInput.value = '';
+  sendBtn.disabled = true;
+
+  const loadingMsg = addMessage('답변을 생성하고 있습니다...', 'bot loading');
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question }),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      loadingMsg.innerHTML = `⚠️ 오류: ${data.detail || '알 수 없는 오류'}`;
+      loadingMsg.className = 'msg bot';
+      sendBtn.disabled = false;
+      return;
+    }
+
+    // 답변 구성
+    let html = data.answer.replace(/\n/g, '<br>');
+
+    // 출처
+    if (data.sources && data.sources.length > 0) {
+      html += '<div class="sources">📎 <strong>출처:</strong>';
+      data.sources.forEach(s => {
+        html += `<div class="src-item">• ${s.document} — ${s.section}</div>`;
+      });
+      html += '</div>';
+    }
+
+    // 신뢰도
+    const confClass = data.confidence === 'high' ? 'conf-high' :
+                      data.confidence === 'medium' ? 'conf-medium' : 'conf-low';
+    const confLabel = data.confidence === 'high' ? '🟢 높음' :
+                      data.confidence === 'medium' ? '🟡 보통' : '🔴 낮음';
+    html += `<span class="confidence ${confClass}">신뢰도: ${confLabel}</span>`;
+
+    // Faithfulness
+    if (data.is_faithful) {
+      html += '<div class="faithful-pass">✅ Faithfulness 검증 통과</div>';
+    } else if (data.confidence !== 'low') {
+      html += '<div class="faithful-fail">⚠️ Faithfulness 검증 미통과</div>';
+    }
+
+    loadingMsg.innerHTML = html;
+    loadingMsg.className = 'msg bot';
+
+  } catch (e) {
+    loadingMsg.innerHTML = `⚠️ 서버 연결 실패: ${e.message}`;
+    loadingMsg.className = 'msg bot';
+  }
+
+  sendBtn.disabled = false;
+  userInput.focus();
+}
+</script>
+
+</body>
+</html>
